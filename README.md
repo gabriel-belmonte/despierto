@@ -1,49 +1,51 @@
-<img src="docs/icono-app.png" width="128" alt="Icono de Despierto">
+<img src="docs/icono-app.png" width="128" alt="Despierto app icon">
 
 # Despierto 🦉
 
-App de barra de menús para macOS que evita que la pantalla se apague.
+A macOS menu bar app that keeps your screen from going to sleep. *Despierto* is Spanish for "awake".
 
-![Iconos de la barra de menús](docs/opciones-buho.png)
+![Menu bar icons](docs/opciones-buho.png)
 
-- **Búho de contorno, ojos cerrados:** inactivo; la pantalla puede apagarse.
-- **Búho relleno, ojos abiertos:** activo; la pantalla se mantiene encendida.
+- **Outlined owl, eyes closed:** off. The screen can sleep as usual.
+- **Filled owl, eyes open:** on. The screen stays awake.
 
-## Uso
+The app's interface is in Spanish. Menu labels are shown below in parentheses.
 
-- **Clic izquierdo** en el búho: activar o desactivar.
-- **Clic derecho** (o ⌥/⌃ + clic): menú con
-  - mantener despierto 15 min, 30 min, 1 h, 2 h, 5 h o indefinidamente;
-  - **Tiempo al hacer clic**: la duración que usa el clic izquierdo;
-  - **Abrir al iniciar sesión**;
-  - salir.
+## Usage
 
-Con un tiempo elegido, la cuenta atrás aparece junto al búho y la app se desactiva sola al terminar.
+- **Left-click** the owl to turn it on or off.
+- **Right-click** (or ⌥/⌃-click) to open the menu:
+  - keep the screen awake for 15 min, 30 min, 1 h, 2 h, 5 h or indefinitely (*Mantener despierto durante…*);
+  - **Click duration** (*Tiempo al hacer clic*): how long a left-click keeps the screen awake;
+  - **Open at login** (*Abrir al iniciar sesión*);
+  - quit (*Salir*).
 
-## Instalar
+When you pick a duration, a countdown appears next to the owl and the app turns itself off when time runs out.
 
-1. Descarga `Despierto.zip` de la última [release](../../releases/latest) y descomprímelo.
-2. Arrastra `Despierto.app` a **Aplicaciones**.
-3. La app no está firmada con un certificado de Apple, así que la primera vez macOS la bloquea:
-   ábrela, cierra el aviso y ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
-   O desde Terminal:
+## Install
+
+1. Download `Despierto.zip` from the [latest release](../../releases/latest) and unzip it.
+2. Drag `Despierto.app` to **Applications**.
+3. The app isn't signed with an Apple Developer certificate, so macOS blocks it the first time you open it.
+   Open it, dismiss the warning, then go to **System Settings → Privacy & Security → Open Anyway**.
+   Or run this in Terminal:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/Despierto.app
    ```
 
-Requiere macOS 13 o posterior.
+Requires macOS 13 or later. Runs natively on Apple silicon and Intel Macs.
 
-## Compilar
+## Build
 
-Solo necesita las herramientas de línea de comandos de Xcode:
+You only need the Xcode command line tools:
 
 ```bash
 ./build.sh
 ```
 
-Crea `Despierto.app` en esta carpeta.
+This creates `Despierto.app` in the project folder, with its app icon drawn by `tools/icono`.
 
-## Cómo funciona
+## How it works
 
-Usa una aserción de energía de macOS (`kIOPMAssertionTypePreventUserIdleDisplaySleep`) mientras está activa. Puedes verla con `pmset -g assertions`.
+While it's on, Despierto holds a macOS power assertion (`kIOPMAssertionTypePreventUserIdleDisplaySleep`). You can see it with `pmset -g assertions`.
