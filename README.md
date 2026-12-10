@@ -9,16 +9,14 @@ A macOS menu bar app that keeps your screen from going to sleep. *Despierto* is 
 - **Outlined owl, eyes closed:** off. The screen can sleep as usual.
 - **Filled owl, eyes open:** on. The screen stays awake.
 
-The app's interface is in Spanish. Menu labels are shown below in parentheses.
-
 ## Usage
 
 - **Left-click** the owl to turn it on or off.
 - **Right-click** (or ⌥/⌃-click) to open the menu:
-  - keep the screen awake for 15 min, 30 min, 1 h, 2 h, 5 h or indefinitely (*Mantener despierto durante…*);
-  - **Click duration** (*Tiempo al hacer clic*): how long a left-click keeps the screen awake;
-  - **Open at login** (*Abrir al iniciar sesión*);
-  - quit (*Salir*).
+  - **Keep awake for…** 15 min, 30 min, 1 h, 2 h, 5 h or indefinitely;
+  - **Click duration**: how long a left-click keeps the screen awake;
+  - **Open at login**;
+  - **Quit**.
 
 When you pick a duration, a countdown appears next to the owl and the app turns itself off when time runs out.
 

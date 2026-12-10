@@ -14,8 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private let durations: [(String, Int)] = [
-        ("15 minutos", 15), ("30 minutos", 30), ("1 hora", 60),
-        ("2 horas", 120), ("5 horas", 300), ("Indefinidamente", 0),
+        ("15 minutes", 15), ("30 minutes", 30), ("1 hour", 60),
+        ("2 hours", 120), ("5 hours", 300), ("Indefinitely", 0),
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,11 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         if active {
-            menu.addItem(item("Desactivar", #selector(stopAction)))
+            menu.addItem(item("Turn off", #selector(stopAction)))
             menu.addItem(.separator())
         }
 
-        let header = NSMenuItem(title: "Mantener despierto durante…", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "Keep awake for…", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         for (title, minutes) in durations {
@@ -74,16 +74,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             it.state = minutes == defaultMinutes ? .on : .off
             defaultsMenu.addItem(it)
         }
-        let defaultsItem = NSMenuItem(title: "Tiempo al hacer clic", action: nil, keyEquivalent: "")
+        let defaultsItem = NSMenuItem(title: "Click duration", action: nil, keyEquivalent: "")
         defaultsItem.submenu = defaultsMenu
         menu.addItem(defaultsItem)
 
-        let login = item("Abrir al iniciar sesión", #selector(toggleLogin))
+        let login = item("Open at login", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
 
         menu.addItem(.separator())
-        menu.addItem(item("Salir", #selector(quit), key: "q"))
+        menu.addItem(item("Quit", #selector(quit), key: "q"))
         return menu
     }
 
@@ -94,9 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func statusText() -> String {
-        guard active else { return "Inactivo: la pantalla puede apagarse" }
-        guard let end = endDate else { return "Activo indefinidamente" }
-        return "Activo · quedan \(format(end.timeIntervalSinceNow))"
+        guard active else { return "Off: the screen can sleep" }
+        guard let end = endDate else { return "On indefinitely" }
+        return "On · \(format(end.timeIntervalSinceNow)) left"
     }
 
     private func format(_ seconds: TimeInterval) -> String {
@@ -122,8 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "No se pudo cambiar el inicio automático"
-            alert.informativeText = "Mueve la app a la carpeta Aplicaciones y vuelve a intentarlo.\n\n\(error.localizedDescription)"
+            alert.messageText = "Couldn't change the login setting"
+            alert.informativeText = "Move the app to the Applications folder and try again.\n\n\(error.localizedDescription)"
             alert.runModal()
         }
     }
@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let result = IOPMAssertionCreateWithName(
                 kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
                 IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                "Despierto mantiene la pantalla encendida" as CFString,
+                "Despierto is keeping the screen awake" as CFString,
                 &assertionID)
             guard result == kIOReturnSuccess else { return }
             active = true
@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             button.title = ""
         }
-        button.toolTip = statusText() + "\nClic: activar/desactivar · Clic derecho: opciones"
+        button.toolTip = statusText() + "\nClick: turn on/off · Right-click: options"
     }
 
     func applicationWillTerminate(_ notification: Notification) { stop() }

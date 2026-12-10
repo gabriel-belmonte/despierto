@@ -22,7 +22,7 @@ func owlImage(awake: Bool, filled: Bool = false) -> NSImage {
         image.addRepresentation(rep)
     }
     image.isTemplate = true
-    image.accessibilityDescription = awake ? "Activo" : "Inactivo"
+    image.accessibilityDescription = awake ? "On" : "Off"
     return image
 }
 
