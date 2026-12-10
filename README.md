@@ -49,3 +49,7 @@ This creates `Despierto.app` in the project folder, with its app icon drawn by `
 ## How it works
 
 While it's on, Despierto holds a macOS power assertion (`kIOPMAssertionTypePreventUserIdleDisplaySleep`). You can see it with `pmset -g assertions`.
+
+## License
+
+[MIT](LICENSE)
