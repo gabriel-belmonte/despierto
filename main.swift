@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var active = false
     private var endDate: Date?
     private var timer: Timer?
+    // Los dos iconos se dibujan una sola vez y se reutilizan.
+    private lazy var awakeIcon = owlImage(awake: true, filled: true)
+    private lazy var asleepIcon = owlImage(awake: false, filled: false)
     private var defaultMinutes: Int {
         get { UserDefaults.standard.object(forKey: "defaultMinutes") as? Int ?? 0 }
         set { UserDefaults.standard.set(newValue, forKey: "defaultMinutes") }
@@ -26,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         updateIcon()
+        startUpdateChecks()
     }
 
     // Clic izquierdo: activar/desactivar. Clic derecho (o ⌥/⌃ clic): menú.
@@ -81,6 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let login = item("Open at login", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
+
+        let update = item(updateInProgress ? "Checking for updates…" : "Check for updates…",
+                          #selector(checkForUpdatesAction))
+        update.isEnabled = !updateInProgress
+        menu.addItem(update)
 
         menu.addItem(.separator())
         menu.addItem(item("Quit", #selector(quit), key: "q"))
@@ -141,9 +150,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             active = true
         }
         timer?.invalidate()
+        timer = nil
         endDate = minutes > 0 ? Date().addingTimeInterval(TimeInterval(minutes * 60)) : nil
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            self?.tick()
+        // Sin cuenta atrás (indefinido) no hace falta temporizador.
+        if endDate != nil {
+            let t = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+                self?.tick()
+            }
+            // Margen para que macOS agrupe este aviso con otros y ahorre energía.
+            t.tolerance = 3
+            timer = t
         }
         updateIcon()
     }
@@ -163,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateIcon() {
         guard let button = statusItem?.button else { return }
-        button.image = owlImage(awake: active, filled: active)
+        button.image = active ? awakeIcon : asleepIcon
         if active, let end = endDate {
             button.title = " " + format(end.timeIntervalSinceNow)
         } else {
@@ -173,6 +189,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) { stop() }
+
+    // MARK: - Actualizaciones
+
+    private var updateTimer: Timer?
+    private var updateInProgress = false
+    private var skippedVersion: String? {
+        get { UserDefaults.standard.string(forKey: "skippedVersion") }
+        set { UserDefaults.standard.set(newValue, forKey: "skippedVersion") }
+    }
+
+    /// Comprueba poco después de abrirse y luego una vez al día.
+    private func startUpdateChecks() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            self?.checkForUpdates(manual: false)
+        }
+        let t = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
+            self?.checkForUpdates(manual: false)
+        }
+        t.tolerance = 3600
+        updateTimer = t
+    }
+
+    @objc private func checkForUpdatesAction() { checkForUpdates(manual: true) }
+
+    /// `manual`: el usuario lo pidió desde el menú, así que también se le avisa si no hay
+    /// nada nuevo o si falla. Las comprobaciones automáticas solo avisan si hay versión nueva.
+    private func checkForUpdates(manual: Bool) {
+        guard !updateInProgress else { return }
+        updateInProgress = true
+        Task { @MainActor in
+            defer { updateInProgress = false }
+            do {
+                guard let release = try await Updater.fetchLatest(),
+                      Updater.isNewer(release.version, than: Updater.currentVersion)
+                else {
+                    if manual {
+                        showAlert("Despierto is up to date",
+                                  "You have the latest version (\(Updater.currentVersion)).")
+                    }
+                    return
+                }
+                if !manual && release.version == skippedVersion { return }
+                await offer(release)
+            } catch {
+                if manual { showAlert("Couldn't check for updates", error.localizedDescription) }
+            }
+        }
+    }
+
+    @MainActor private func offer(_ release: Updater.Release) async {
+        let alert = NSAlert()
+        alert.messageText = "Despierto \(release.version) is available"
+        var info = "You have version \(Updater.currentVersion)."
+        if active { info += " Keeping the screen awake will turn off while Despierto restarts." }
+        let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !notes.isEmpty { info += "\n\n" + String(notes.prefix(600)) }
+        alert.informativeText = info
+        alert.addButton(withTitle: "Install and Restart")
+        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "Skip This Version")
+        NSApp.activate(ignoringOtherApps: true)
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            let target = Bundle.main.bundleURL
+            do {
+                let newApp = try await Updater.download(release, for: target)
+                try Updater.install(newApp, replacing: target)
+                stop()
+                Updater.relaunch(target)
+            } catch {
+                showAlert("Couldn't install the update", error.localizedDescription)
+            }
+        case .alertThirdButtonReturn:
+            skippedVersion = release.version
+        default:
+            break
+        }
+    }
+
+    @MainActor private func showAlert(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 }
 
 let app = NSApplication.shared

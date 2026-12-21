@@ -8,7 +8,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Binario universal: Apple Silicon e Intel
 TMP=$(mktemp -d)
 for ARCH in arm64 x86_64; do
-  swiftc -O main.swift owl.swift -target $ARCH-apple-macos13.0 -o "$TMP/Despierto-$ARCH" \
+  swiftc -O main.swift owl.swift Updater.swift -target $ARCH-apple-macos13.0 -o "$TMP/Despierto-$ARCH" \
     -framework AppKit -framework IOKit -framework ServiceManagement
 done
 lipo -create "$TMP"/Despierto-* -output "$APP/Contents/MacOS/Despierto"
@@ -27,8 +27,8 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>Despierto</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>1.2</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
 </dict></plist>
