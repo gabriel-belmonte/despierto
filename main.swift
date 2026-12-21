@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         updateIcon()
+        resumeAfterUpdate()
         startUpdateChecks()
     }
 
@@ -108,11 +109,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return "On · \(format(end.timeIntervalSinceNow)) left"
     }
 
+    /// Minutos redondeados hacia arriba, como una cuenta atrás: con 14:30 restantes
+    /// muestra "15 min", y "1 min" durante el último minuto.
     private func format(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds))
-        let h = s / 3600, m = (s % 3600) / 60
-        if h > 0 { return "\(h) h \(m) min" }
-        return m > 0 ? "\(m) min" : "\(s) s"
+        let total = Int((max(0, seconds) / 60).rounded(.up))
+        let h = total / 60, m = total % 60
+        return h > 0 ? "\(h) h \(m) min" : "\(m) min"
     }
 
     // MARK: - Acciones
@@ -140,6 +142,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Mantener despierto
 
     private func start(minutes: Int) {
+        start(until: minutes > 0 ? Date().addingTimeInterval(TimeInterval(minutes * 60)) : nil)
+    }
+
+    /// `until`: hasta cuándo; nil = indefinidamente.
+    private func start(until end: Date?) {
         if !active {
             let result = IOPMAssertionCreateWithName(
                 kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
@@ -149,23 +156,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard result == kIOReturnSuccess else { return }
             active = true
         }
-        timer?.invalidate()
-        timer = nil
-        endDate = minutes > 0 ? Date().addingTimeInterval(TimeInterval(minutes * 60)) : nil
-        // Sin cuenta atrás (indefinido) no hace falta temporizador.
-        if endDate != nil {
-            let t = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-                self?.tick()
-            }
-            // Margen para que macOS agrupe este aviso con otros y ahorre energía.
-            t.tolerance = 3
-            timer = t
-        }
-        updateIcon()
+        endDate = end
+        tick()
     }
 
+    /// Actualiza la cuenta atrás y programa el siguiente aviso justo cuando cambie el
+    /// minuto que se muestra (o cuando se acabe el tiempo). Sin cuenta atrás, ninguno.
     private func tick() {
-        if let end = endDate, end <= Date() { stop() } else { updateIcon() }
+        timer?.invalidate()
+        timer = nil
+        guard active, let end = endDate else { updateIcon(); return }
+        let remaining = end.timeIntervalSinceNow
+        if remaining <= 0 { stop(); return }
+        updateIcon()
+        // Los minutos cambian cuando lo que queda es múltiplo de 60 s; un poco después,
+        // para que el redondeo ya dé el minuto siguiente.
+        let delay = remaining.truncatingRemainder(dividingBy: 60) + 0.05
+        let t = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            self?.tick()
+        }
+        // Margen para que macOS agrupe este aviso con otros y ahorre energía.
+        t.tolerance = 3
+        timer = t
     }
 
     private func stop() {
@@ -190,25 +202,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) { stop() }
 
+    // MARK: - Estado tras actualizar
+
+    private let resumeSavedAtKey = "resumeSavedAt"
+    private let resumeEndDateKey = "resumeEndDate"
+
+    /// Antes de reiniciar por una actualización: guarda si estaba activa y hasta cuándo.
+    private func saveStateForResume() {
+        let defaults = UserDefaults.standard
+        guard active else { return }
+        defaults.set(Date(), forKey: resumeSavedAtKey)
+        defaults.set(endDate, forKey: resumeEndDateKey)  // nil = indefinidamente
+    }
+
+    /// Al abrirse: si se acaba de reiniciar por una actualización, vuelve a activarse
+    /// con el tiempo que le quedaba. Un estado de hace más de 2 minutos se descarta
+    /// (por ejemplo, si la actualización falló y la app se abre otro día).
+    private func resumeAfterUpdate() {
+        let defaults = UserDefaults.standard
+        guard let savedAt = defaults.object(forKey: resumeSavedAtKey) as? Date else { return }
+        let end = defaults.object(forKey: resumeEndDateKey) as? Date
+        defaults.removeObject(forKey: resumeSavedAtKey)
+        defaults.removeObject(forKey: resumeEndDateKey)
+        guard abs(savedAt.timeIntervalSinceNow) < 120 else { return }
+        if let end, end <= Date() { return }
+        start(until: end)
+    }
+
     // MARK: - Actualizaciones
 
     private var updateTimer: Timer?
     private var updateInProgress = false
+    private let checkInterval: TimeInterval = 24 * 3600
     private var skippedVersion: String? {
         get { UserDefaults.standard.string(forKey: "skippedVersion") }
         set { UserDefaults.standard.set(newValue, forKey: "skippedVersion") }
     }
+    private var lastUpdateCheck: Date? {
+        get { UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "lastUpdateCheck") }
+    }
 
-    /// Comprueba poco después de abrirse y luego una vez al día.
+    /// Comprueba poco después de abrirse, y después cada vez que hayan pasado 24 h desde
+    /// la última comprobación: lo mira cada hora y al despertar el Mac, porque los
+    /// temporizadores se paran mientras el Mac duerme.
     private func startUpdateChecks() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             self?.checkForUpdates(manual: false)
         }
-        let t = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
-            self?.checkForUpdates(manual: false)
+        let t = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.checkForUpdatesIfDue()
         }
-        t.tolerance = 3600
+        t.tolerance = 600
         updateTimer = t
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // Los temporizadores se paran mientras el Mac duerme: pon al día la cuenta
+            // atrás (o apágate si el tiempo ya pasó).
+            self?.tick()
+            // Un poco de espera para que la red vuelva tras despertar.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self?.checkForUpdatesIfDue() }
+        }
+    }
+
+    private func checkForUpdatesIfDue() {
+        if let last = lastUpdateCheck, Date().timeIntervalSince(last) < checkInterval { return }
+        checkForUpdates(manual: false)
     }
 
     @objc private func checkForUpdatesAction() { checkForUpdates(manual: true) }
@@ -221,7 +281,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { @MainActor in
             defer { updateInProgress = false }
             do {
-                guard let release = try await Updater.fetchLatest(),
+                let latest = try await Updater.fetchLatest()
+                lastUpdateCheck = Date()
+                guard let release = latest,
                       Updater.isNewer(release.version, than: Updater.currentVersion)
                 else {
                     if manual {
@@ -242,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "Despierto \(release.version) is available"
         var info = "You have version \(Updater.currentVersion)."
-        if active { info += " Keeping the screen awake will turn off while Despierto restarts." }
+        if active { info += " Despierto will stay on after it restarts." }
         let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !notes.isEmpty { info += "\n\n" + String(notes.prefix(600)) }
         alert.informativeText = info
@@ -257,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 let newApp = try await Updater.download(release, for: target)
                 try Updater.install(newApp, replacing: target)
+                saveStateForResume()
                 stop()
                 Updater.relaunch(target)
             } catch {
